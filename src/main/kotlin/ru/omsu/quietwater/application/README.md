@@ -5,8 +5,8 @@
 ## Закрытая свеча
 
 - `candle/ClosedCandleCommand.kt` — команда «закрылась свеча»: исходное событие, correlation id и сама свеча.
-- `candle/BaselineHold.kt` — фиксированная базовая рекомендация, которую сервис отдаёт, пока торговый сигнал не публикуется.
-- `candle/ProcessClosedCandle.kt` — кладёт свечу в окно инструмента, собирает рекомендацию из базового HOLD и отдаёт её издателю.
+- `candle/BaselineHold.kt` — старые значения HOLD из конфигурации. Публикуемая рекомендация собирается стеком, не из этого объекта.
+- `candle/ProcessClosedCandle.kt` — кладёт свечу в окно, спрашивает стек и при заданной базе сохраняет снимок в одной транзакции. Повтор `sourceEventId` публикует уже сохранённую рекомендацию.
 
 ## Регистрация
 
@@ -23,5 +23,6 @@
 - `port/inbound/CandleListener.kt` — запуск и остановка прослушивания свечей.
 - `port/outbound/OutboundSender.kt` — отправка строки в топик по ключу.
 - `port/outbound/InstrumentWindowStore.kt` — запись свечи и чтение окна по инструменту.
-- `port/outbound/RecommendationPublisher.kt` — публикация готовой рекомендации.
+- `port/outbound/RunStateStore.kt` — снимок свечей, позиции, журнала лагерей и исходящих рекомендаций.
+- `port/outbound/RecommendationPublisher.kt` — публикация готовой рекомендации. Возвращает, ушла ли запись в брокер.
 - `port/outbound/HealthProbe.kt` — проверка одного компонента и статусы UP, DOWN и DEGRADED.

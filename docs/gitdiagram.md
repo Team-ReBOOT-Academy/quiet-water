@@ -14,7 +14,7 @@
 
 ## Overview
 
-Quiet Water is a Kotlin strategy service for the Teacher Trading Platform: it consumes closed-candle events, builds per-instrument windows, evaluates a walk-forward RSI strategy, and publishes BUY/SELL/HOLD recommendations. A separate health path reports service and Kafka status over HTTP. The README documents the strategy stages and Kafka role; source excerpts show application wiring and candle-processing calls. Some adapter internals were not excerpted, so their connections are included only where the SOURCE INDEX or README supports them.
+Quiet Water is a Kotlin strategy service for the Teacher Trading Platform: it consumes closed-candle events, keeps a per-instrument window, and publishes one BUY/SELL/HOLD recommendation from a three-camp stack (`stacked-intraday`). A camp votes only after two of its rules agree and its own closed trades stay profitable after cost. Postgres stores candles, the open position, camp journals and the recommendation outbox when JDBC settings are present. Health reports Kafka and database status over HTTP. The diagram below can lag the source tree: the workflow redraws it from excerpts.
 
 Main entry points: [`src/main/kotlin/ru/omsu/quietwater/application/candle/ProcessClosedCandle.kt`](https://github.com/team-reboot-academy/quiet-water/blob/main/src/main/kotlin/ru/omsu/quietwater/application/candle/ProcessClosedCandle.kt) (Process closed candle), [`src/main/kotlin/ru/omsu/quietwater/adapter/config/EnvConfig.kt`](https://github.com/team-reboot-academy/quiet-water/blob/main/src/main/kotlin/ru/omsu/quietwater/adapter/config/EnvConfig.kt) (Environment config), [`src/main/kotlin/ru/omsu/quietwater/adapter/kafka/inbound/KafkaCandleListener.kt`](https://github.com/team-reboot-academy/quiet-water/blob/main/src/main/kotlin/ru/omsu/quietwater/adapter/kafka/inbound/KafkaCandleListener.kt) (Candle listener), [`src/main/kotlin/ru/omsu/quietwater/adapter/kafka/outbound/KafkaRecommendationPublisher.kt`](https://github.com/team-reboot-academy/quiet-water/blob/main/src/main/kotlin/ru/omsu/quietwater/adapter/kafka/outbound/KafkaRecommendationPublisher.kt) (Recommendation publisher)
 
@@ -38,7 +38,7 @@ end
 
 subgraph group_strategy["Strategy domain"]
   node_policy["Walk-forward policy"]
-  node_setup["RSI reversal setup"]
+  node_setup["RSI expert"]
   node_score["Success rate<br/>[SuccessRate.kt]"]
   node_recommendation["Recommendation model<br/>[Recommendation.kt]"]
 end
@@ -65,7 +65,7 @@ node_listener -->|"forwards candle"| node_process
 node_process -->|"uses store"| node_port
 node_process -->|"appends and reads"| node_store
 node_process -->|"evaluates window"| node_policy
-node_policy -->|"detects setup"| node_setup
+node_policy -->|"reads RSI"| node_setup
 node_policy -->|"calculates rate"| node_score
 node_process -->|"builds result"| node_recommendation
 node_process -->|"publishes result"| node_publisher
@@ -90,7 +90,7 @@ click node_process "https://github.com/team-reboot-academy/quiet-water/blob/main
 click node_port "https://github.com/team-reboot-academy/quiet-water/blob/main/src/main/kotlin/ru/omsu/quietwater/application/port/outbound/InstrumentWindowStore.kt"
 click node_store "https://github.com/team-reboot-academy/quiet-water/blob/main/src/main/kotlin/ru/omsu/quietwater/adapter/persistence/InMemoryInstrumentWindowStore.kt"
 click node_policy "https://github.com/team-reboot-academy/quiet-water/blob/main/src/main/kotlin/ru/omsu/quietwater/domain/walkforward/WalkForwardPolicy.kt"
-click node_setup "https://github.com/team-reboot-academy/quiet-water/blob/main/src/main/kotlin/ru/omsu/quietwater/domain/setup/RsiReversalSetup.kt"
+click node_setup "https://github.com/team-reboot-academy/quiet-water/blob/main/src/main/kotlin/ru/omsu/quietwater/domain/expert/RsiExpert.kt"
 click node_score "https://github.com/team-reboot-academy/quiet-water/blob/main/src/main/kotlin/ru/omsu/quietwater/domain/score/SuccessRate.kt"
 click node_recommendation "https://github.com/team-reboot-academy/quiet-water/blob/main/src/main/kotlin/ru/omsu/quietwater/domain/recommendation/Recommendation.kt"
 click node_healthroute "https://github.com/team-reboot-academy/quiet-water/blob/main/src/main/kotlin/ru/omsu/quietwater/api/health/HealthRoutes.kt"
@@ -130,7 +130,7 @@ class node_config,node_platform,node_broker toneIndigo
 ### Strategy domain
 
 - [Walk-forward policy](https://github.com/team-reboot-academy/quiet-water/blob/main/src/main/kotlin/ru/omsu/quietwater/domain/walkforward/WalkForwardPolicy.kt): `src/main/kotlin/ru/omsu/quietwater/domain/walkforward/WalkForwardPolicy.kt`
-- [RSI reversal setup](https://github.com/team-reboot-academy/quiet-water/blob/main/src/main/kotlin/ru/omsu/quietwater/domain/setup/RsiReversalSetup.kt): `src/main/kotlin/ru/omsu/quietwater/domain/setup/RsiReversalSetup.kt`
+- [RSI expert](https://github.com/team-reboot-academy/quiet-water/blob/main/src/main/kotlin/ru/omsu/quietwater/domain/expert/RsiExpert.kt): `src/main/kotlin/ru/omsu/quietwater/domain/expert/RsiExpert.kt`
 - [Success rate](https://github.com/team-reboot-academy/quiet-water/blob/main/src/main/kotlin/ru/omsu/quietwater/domain/score/SuccessRate.kt): `src/main/kotlin/ru/omsu/quietwater/domain/score/SuccessRate.kt`
 - [Recommendation model](https://github.com/team-reboot-academy/quiet-water/blob/main/src/main/kotlin/ru/omsu/quietwater/domain/recommendation/Recommendation.kt): `src/main/kotlin/ru/omsu/quietwater/domain/recommendation/Recommendation.kt`
 

@@ -34,13 +34,20 @@ quiet-water/
 │   │   │   └── Signal.kt                 ← BUY / SELL / HOLD
 │   │   ├── recommendation/
 │   │   │   └── Recommendation.kt
-│   │   ├── walkforward/
-│   │   │   ├── Phase.kt                  ← LEARN / EXAM / TRADE / HALT
-│   │   │   └── WalkForwardPolicy.kt
-│   │   ├── setup/
-│   │   │   └── RsiReversalSetup.kt
-│   │   └── score/
-│   │       └── SuccessRate.kt
+│   │   ├── strategy/
+│   │   │   └── StackedIntradayStrategy.kt ← публикуемый стек, одна позиция
+│   │   ├── expert/                       ← стек трёх лагерей, один голос на лагерь
+│   │   │   ├── ModelStack.kt             ← два правила на сторону, два лагеря на сделку
+│   │   │   ├── RsiExpert.kt              ← возврат
+│   │   │   ├── VwapExpert.kt             ← возврат
+│   │   │   ├── CandlestickExpert.kt      ← возврат, только с объёмом выше среднего
+│   │   │   ├── LiquidityExpert.kt        ← возврат, ложный пробой
+│   │   │   ├── TrendExpert.kt            ← продолжение, EMA/Боллинджер или MACD
+│   │   │   ├── HigherTimeframeExpert.kt  ← продолжение, старший интервал
+│   │   │   ├── ThreeSoldiersExpert.kt    ← продолжение
+│   │   │   ├── BollingerSqueezeExpert.kt ← пробой
+│   │   │   └── RangeBreakExpert.kt       ← пробой, импульс из диапазона
+│   │   └── walkforward/                  ← старая политика, в публикацию не входит
 │   ├── adapter/                          ← реализации портов
 │   │   ├── kafka/
 │   │   │   ├── inbound/
@@ -52,18 +59,19 @@ quiet-water/
 │   │       │   ├── CandlePayloadDto.kt
 │   │       │   └── RecommendationPayloadDto.kt
 │   │   ├── persistence/
-│   │   │   └── InMemoryInstrumentWindowStore.kt
+│   │   │   ├── InMemoryInstrumentWindowStore.kt
+│   │   │   ├── DatabaseRuntime.kt        ← Hikari и Flyway, если задан JDBC
+│   │   │   └── PostgresRunState.kt       ← свечи, позиция, журнал, outbox
 │   │   ├── health/
 │   │   │   ├── KafkaHealthProbe.kt
 │   │   │   └── CompositeHealthProbe.kt
 │   │   └── config/
 │   │       └── EnvConfig.kt
-│   └── data/                             ← появится на persistence
-│       └── (пусто до задания БД)
+│   └── data/                             ← пустой пакет, снимок в adapter/persistence
 ├── src/main/resources/
 │   ├── application.conf
 │   └── logback.xml
 └── src/test/kotlin/ru/omsu/quietwater/
-    ├── domain/                           ← фазы, RSI, score без Ktor
+    ├── domain/                           ← стек лагерей, без Ktor
     ├── application/
     └── api/                              ← Ktor test host для /health

@@ -37,8 +37,11 @@
 
 - `logging/StructuredLog.kt` — пишет событие одной JSON-строкой и маскирует секрет в тексте ошибки.
 
-## Память
+## Память и Postgres
 
-Постоянной базы нет: окно живёт, пока жив процесс.
+Окно для расчёта по-прежнему в процессе. Снимок на диск появляется, только если заданы `DATABASE_JDBC_URL`, `DATABASE_USER` и `DATABASE_PASSWORD`.
 
-- `persistence/InMemoryInstrumentWindowStore.kt` — хранит свечи по инструменту, отбрасывает повтор того же номера и вытесняет старые сверх лимита.
+- `persistence/InMemoryInstrumentWindowStore.kt` — хранит свечи по инструменту, отбрасывает повтор того же номера и не выкидывает свечи текущей даты сверх лимита.
+- `persistence/DatabaseRuntime.kt` — пул Hikari и миграция Flyway. Без строки JDBC зонд `database` отвечает DOWN.
+- `persistence/PostgresRunState.kt` — таблицы свечей, курсора, позиции, журнала лагерей, идентификаторов выходов и `recommendation_outbox`.
+- `persistence/InMemoryRunState.kt` — тот же контракт снимка в памяти, для тестов.

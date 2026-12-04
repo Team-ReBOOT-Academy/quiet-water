@@ -6,4 +6,6 @@
 - [tasks.md](tasks.md) — разбиение работы по заданиям.
 - [context-diagram.md](context-diagram.md) — люди, платформа, брокер и контур quiet-water.
 - [component-diagram.md](component-diagram.md) — слои процесса: конфигурация, клиент брокера, регистрация, свеча и память.
-- [gitdiagram.md](gitdiagram.md) — схема репозитория, которую обновляет workflow GitDiagram.
+- [risks.md](risks.md) — риски сервиса и как они закрываются.
+- [readiness.md](readiness.md) — чеклист готовности по этапам.
+- [gitdiagram.md](gitdiagram.md) — схема репозитория, которую обновляет workflow GitDiagram. Стек лагерей и Postgres в ней могут отставать от кода.
