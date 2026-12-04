@@ -3,15 +3,16 @@ package ru.omsu.quietwater.adapter.config
 import com.typesafe.config.Config
 import com.typesafe.config.ConfigFactory
 import ru.omsu.quietwater.application.candle.BaselineHold
+import ru.omsu.quietwater.domain.expert.StackParameters
 import ru.omsu.quietwater.domain.signal.Signal
+import ru.omsu.quietwater.domain.strategy.StackedIntradayStrategy
 import ru.omsu.quietwater.domain.walkforward.WalkForwardParameters
 import java.nio.file.Path
 
 data class PlatformEventTypes(
     val schemaVersion: String,
     val registrationRequest: String,
-    val registrationAccepted: String,
-    val registrationRejected: String,
+    val registrationResult: String,
     val candleClosed: String,
     val recommendationCreated: String
 )
@@ -29,15 +30,17 @@ class EnvConfig(
     val shutdownTimeoutMillis: Long = config.getLong("quiet-water.shutdown.timeout-millis")
 
     val studentId: String = envOr("STUDENT_ID", "quiet-water.identity.student-id")
+    val accountId: String = envOr("ACCOUNT_ID", "quiet-water.identity.account-id")
     val strategyId: String = envOr("STRATEGY_ID", "quiet-water.identity.strategy-id")
+    val strategyName: String = envOr("STRATEGY_NAME", "quiet-water.identity.strategy-name")
     val displayName: String = envOr("DISPLAY_NAME", "quiet-water.identity.display-name")
     val studyGroup: String = envOr("GROUP_ID", "quiet-water.identity.study-group")
+    val serviceDescription: String = envOr("SERVICE_DESCRIPTION", "quiet-water.identity.description")
 
     val events: PlatformEventTypes = PlatformEventTypes(
         schemaVersion = config.getString("quiet-water.events.schema-version"),
         registrationRequest = config.getString("quiet-water.events.registration-request"),
-        registrationAccepted = config.getString("quiet-water.events.registration-accepted"),
-        registrationRejected = config.getString("quiet-water.events.registration-rejected"),
+        registrationResult = config.getString("quiet-water.events.registration-result"),
         candleClosed = config.getString("quiet-water.events.candle-closed"),
         recommendationCreated = config.getString("quiet-water.events.recommendation-created")
     )
@@ -50,9 +53,13 @@ class EnvConfig(
     val kafkaPassword: String? = env("KAFKA_PASSWORD")
     val registrationSecretKey: String = env("SECRET_KEY") ?: kafkaUsername.orEmpty()
     val kafkaTopic: String? = env("KAFKA_TOPIC")
-    val kafkaOutboundTopic: String? = env("KAFKA_OUTBOUND_TOPIC") ?: kafkaTopic
+    val kafkaOutboundTopic: String? = env("KAFKA_OUTBOUND_TOPIC")
     val kafkaGroupId: String = envOr("KAFKA_GROUP_ID", "quiet-water.kafka.group-id")
     val registrationTopic: String = envOr("KAFKA_REGISTRATION_TOPIC", "quiet-water.kafka.registration-topic")
+    val registrationResultTopic: String = envOr(
+        "KAFKA_REGISTRATION_RESULT_TOPIC",
+        "quiet-water.kafka.registration-result-topic"
+    )
     val kafkaSecurityProtocol: String = envOr("KAFKA_SECURITY_PROTOCOL", "quiet-water.kafka.security-protocol")
     val kafkaSaslMechanism: String = envOr("KAFKA_SASL_MECHANISM", "quiet-water.kafka.sasl-mechanism")
     val kafkaAutoOffsetReset: String = envOr("KAFKA_AUTO_OFFSET_RESET", "quiet-water.kafka.auto-offset-reset")
@@ -65,6 +72,12 @@ class EnvConfig(
     val kafkaUnconfiguredDetails: String = config.getString("quiet-water.kafka.unconfigured-details")
     val kafkaUnavailableDetails: String = config.getString("quiet-water.kafka.unavailable-details")
     val kafkaUpDetails: String = config.getString("quiet-water.kafka.up-details")
+    val databaseJdbcUrl: String? = env("DATABASE_JDBC_URL")
+    val databaseUser: String? = env("DATABASE_USER")
+    val databasePassword: String? = env("DATABASE_PASSWORD")
+    val databaseUnconfiguredDetails: String = config.getString("quiet-water.database.unconfigured-details")
+    val databaseUnavailableDetails: String = config.getString("quiet-water.database.unavailable-details")
+    val databaseUpDetails: String = config.getString("quiet-water.database.up-details")
 
     val baselineHold: BaselineHold = BaselineHold(
         signal = Signal.valueOf(config.getString("quiet-water.recommendation.signal")),
@@ -85,6 +98,10 @@ class EnvConfig(
         rsiOverbought = envOrInt("RSI_OVERBOUGHT", "quiet-water.strategy.rsi-overbought")
     )
 
+    fun isDatabaseConfigured(): Boolean {
+        return !databaseJdbcUrl.isNullOrBlank() && !databaseUser.isNullOrBlank() && !databasePassword.isNullOrBlank()
+    }
+
     fun isKafkaConfigured(): Boolean {
         if (kafkaBootstrapServers.isNullOrBlank() || kafkaGroupId.isBlank() || registrationTopic.isBlank()) {
             return false
@@ -96,14 +113,48 @@ class EnvConfig(
     }
 
     fun inboundTopics(): List<String> {
-        return listOfNotNull(registrationTopic, kafkaTopic)
+        return listOfNotNull(registrationResultTopic, kafkaTopic)
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
     }
 
     fun outboundTopic(): String {
-        return kafkaOutboundTopic ?: error("Исходящий топик Kafka не задан")
+        return kafkaOutboundTopic ?: config.getString("quiet-water.kafka.recommendation-topic")
+    }
+
+    fun intradayStrategy(): StackedIntradayStrategy {
+        val parameters = walkForwardParameters
+        return StackedIntradayStrategy(
+            parameters = parameters,
+            stackParameters = stackParameters(),
+            openQuantity = config.getInt("quiet-water.strategy.open-quantity")
+        )
+    }
+
+    private fun stackParameters(): StackParameters {
+        return StackParameters(
+            emaPeriod = config.getInt("quiet-water.strategy.ema-period"),
+            emaFastPeriod = config.getInt("quiet-water.strategy.ema-fast-period"),
+            bollingerPeriod = config.getInt("quiet-water.strategy.bollinger-period"),
+            bollingerMultiplier = config.getDouble("quiet-water.strategy.bollinger-multiplier"),
+            macdFast = config.getInt("quiet-water.strategy.macd-fast"),
+            macdSlow = config.getInt("quiet-water.strategy.macd-slow"),
+            macdSignal = config.getInt("quiet-water.strategy.macd-signal"),
+            higherFactor = config.getInt("quiet-water.strategy.higher-factor"),
+            higherEmaPeriod = config.getInt("quiet-water.strategy.higher-ema-period"),
+            volumeLookback = config.getInt("quiet-water.strategy.volume-lookback"),
+            rangeLookback = config.getInt("quiet-water.strategy.range-lookback"),
+            minResolved = config.getInt("quiet-water.strategy.min-resolved"),
+            dojiBodyRatio = config.getDouble("quiet-water.strategy.doji-body-ratio"),
+            vwapBand = config.getDouble("quiet-water.strategy.vwap-band"),
+            vwapMinimum = config.getInt("quiet-water.strategy.vwap-minimum"),
+            squeezeLookback = config.getInt("quiet-water.strategy.squeeze-lookback"),
+            squeezeRatio = config.getDouble("quiet-water.strategy.squeeze-ratio"),
+            emaTrendPeriod = config.getInt("quiet-water.strategy.ema-trend-period"),
+            grabLookback = config.getInt("quiet-water.strategy.grab-lookback"),
+            roundTripCost = config.getDouble("quiet-water.strategy.round-trip-cost")
+        )
     }
 
     private fun env(name: String): String? {
