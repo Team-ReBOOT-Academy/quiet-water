@@ -1,7 +1,7 @@
 package ru.omsu.quietwater.adapter.config
 
 import java.nio.file.Files
-import kotlin.test.Test
+import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 

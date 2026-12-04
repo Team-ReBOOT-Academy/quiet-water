@@ -11,7 +11,7 @@ import ru.omsu.quietwater.QuietWaterApplication
 import ru.omsu.quietwater.adapter.config.EnvConfig
 import ru.omsu.quietwater.api.dto.HealthResponse
 import com.typesafe.config.ConfigFactory
-import kotlin.test.Test
+import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 
 class HealthRoutesTest {
@@ -43,5 +43,7 @@ class HealthRoutesTest {
         assertEquals("1.0.0", body.version)
         assertEquals("DOWN", body.components.getValue("kafka").status)
         assertEquals("broker is not configured", body.components.getValue("kafka").details)
+        assertEquals("DOWN", body.components.getValue("database").status)
+        assertEquals("database is not configured", body.components.getValue("database").details)
     }
 }

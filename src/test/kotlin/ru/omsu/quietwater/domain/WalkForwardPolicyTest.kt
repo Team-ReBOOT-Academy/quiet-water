@@ -6,7 +6,7 @@ import ru.omsu.quietwater.domain.signal.Signal
 import ru.omsu.quietwater.domain.walkforward.Phase
 import ru.omsu.quietwater.domain.walkforward.WalkForwardParameters
 import ru.omsu.quietwater.domain.walkforward.WalkForwardPolicy
-import kotlin.test.Test
+import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 
 class WalkForwardPolicyTest {

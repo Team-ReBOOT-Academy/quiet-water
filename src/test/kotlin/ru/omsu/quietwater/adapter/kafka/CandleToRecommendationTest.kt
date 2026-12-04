@@ -1,6 +1,7 @@
 package ru.omsu.quietwater.adapter.kafka
 
 import com.typesafe.config.ConfigFactory
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
@@ -18,7 +19,7 @@ import ru.omsu.quietwater.application.port.outbound.OutboundSender
 import ru.omsu.quietwater.application.registration.RegistrationCredentials
 import ru.omsu.quietwater.application.registration.RegistrationSession
 import java.time.Instant
-import kotlin.test.Test
+import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -34,7 +35,6 @@ class CandleToRecommendationTest {
             RegistrationCredentials(
                 accountId = "acc-1",
                 groupId = "МПБ-401",
-                sessionId = "ses-1",
                 secretKey = "student-key"
             )
         )
@@ -43,6 +43,7 @@ class CandleToRecommendationTest {
         fixture.handler.handle(raw)
 
         assertEquals(1, fixture.sender.sent.size)
+        assertEquals("strategy.recommendation.created", fixture.sender.topics.single())
         val body = fixture.sender.sent.single()
         val envelope = PlatformEventCodec().decode(body)
         val payload = envelope.payload.jsonObject
@@ -53,13 +54,21 @@ class CandleToRecommendationTest {
         assertEquals("candle-example-1", payload.text("sourceEventId"))
         assertEquals("run-example-1", payload.text("runId"))
         assertEquals(1L, payload.long("sequenceNumber"))
+        assertEquals("SBER", payload.text("instrument"))
         assertEquals("HOLD", payload.text("signal"))
         assertEquals(0.0, payload.number("confidence"))
         assertEquals(0L, payload.long("suggestedQuantity"))
-        assertEquals("llnightll", payload.text("studentId"))
+        assertEquals("acc-1", payload.text("accountId"))
+        assertEquals("МПБ-401", payload.text("groupId"))
+        assertTrue(payload["metadata"] is JsonObject)
+        assertFalse(body.contains("studentId"))
+        assertFalse(body.contains("sessionId"))
         assertEquals("quiet-water", payload.text("strategyId"))
         assertEquals("OK", payload.text("dataQuality"))
-        assertEquals("базовая рекомендация HOLD, торговый сигнал ещё не публикуется", payload.text("reason"))
+        assertTrue(payload.text("reason").orEmpty().contains("прогрев"))
+        val metadata = payload["metadata"] as JsonObject
+        assertEquals("true", metadata.text("warmup"))
+        assertEquals("stacked-intraday", metadata.text("strategy"))
         assertTrue((payload.long("processingTimeMs") ?: -1L) >= 0L)
         assertEquals("student-key", payload.text("secretKey"))
         assertFalse(body.contains("test-secret"))
@@ -72,11 +81,10 @@ class CandleToRecommendationTest {
             RegistrationCredentials(
                 accountId = "acc-1",
                 groupId = "МПБ-401",
-                sessionId = "ses-1",
                 secretKey = "student-key"
             )
         )
-        val broken = exampleMessage().replace("\"close\": 304.0,", "")
+        val broken = exampleMessage().replace("\"close\": \"304.00\",", "")
 
         val error = assertFailsWith<UnreadableEvent> {
             fixture.handler.handle(broken)
@@ -84,6 +92,26 @@ class CandleToRecommendationTest {
 
         assertTrue(error.message.orEmpty().contains("close"))
         assertTrue(fixture.sender.sent.isEmpty())
+    }
+
+    @Test
+    fun numericOccurredAtStillProducesOneRecommendation() {
+        val fixture = fixture()
+        fixture.session.accept(
+            RegistrationCredentials(
+                accountId = "acc-1",
+                groupId = "МПБ-401",
+                secretKey = "student-key"
+            )
+        )
+        val raw = exampleMessage().replace(
+            "\"occurredAt\": \"2026-11-12T00:00:00Z\"",
+            "\"occurredAt\": 1795625594.433388637"
+        )
+
+        fixture.handler.handle(raw)
+
+        assertEquals(1, fixture.sender.sent.size)
     }
 
     private fun exampleMessage(): String {
@@ -111,7 +139,7 @@ class CandleToRecommendationTest {
             session = session,
             processClosedCandle = ProcessClosedCandle(
                 store = InMemoryInstrumentWindowStore(maxCandlesPerInstrument = 32),
-                baseline = config.baselineHold,
+                strategy = config.intradayStrategy(),
                 publisher = KafkaRecommendationPublisher(
                     config = config,
                     session = session,
@@ -144,8 +172,10 @@ class CandleToRecommendationTest {
 
     private class RecordingSender : OutboundSender {
         val sent = mutableListOf<String>()
+        val topics = mutableListOf<String>()
 
         override fun send(topic: String, key: String, value: String) {
+            topics += topic
             sent += value
         }
     }

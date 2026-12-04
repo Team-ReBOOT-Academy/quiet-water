@@ -4,16 +4,27 @@
   "schemaVersion": "1.0",
   "occurredAt": "2026-11-12T00:00:00Z",
   "correlationId": "run-example-1",
-  "causationId": "market-source-1",
+  "causationId": null,
   "producer": "teacher-platform",
   "payload": {
-    "instrument": "SBER",
     "runId": "run-example-1",
+    "groupId": "market",
+    "instrument": {
+      "ticker": "SBER",
+      "figi": "",
+      "currency": "RUB",
+      "lotSize": 10
+    },
+    "timeframe": "1m",
     "sequenceNumber": 1,
-    "open": 300.0,
-    "high": 305.0,
-    "low": 299.0,
-    "close": 304.0,
-    "volume": 1000.0
+    "candleTime": "2026-04-01T08:00:00Z",
+    "tradingDate": "2026-04-01",
+    "sessionPhase": "MAIN_SESSION",
+    "open": "300.00",
+    "high": "305.00",
+    "low": "299.00",
+    "close": "304.00",
+    "volume": 1000,
+    "isWarmup": false
   }
 }

@@ -2,7 +2,7 @@ package ru.omsu.quietwater.adapter.kafka
 
 import com.typesafe.config.ConfigFactory
 import ru.omsu.quietwater.adapter.config.EnvConfig
-import kotlin.test.Test
+import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull

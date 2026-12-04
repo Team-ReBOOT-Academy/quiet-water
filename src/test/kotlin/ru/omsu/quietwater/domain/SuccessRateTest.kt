@@ -1,7 +1,7 @@
 package ru.omsu.quietwater.domain
 
 import ru.omsu.quietwater.domain.score.SuccessRate
-import kotlin.test.Test
+import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue

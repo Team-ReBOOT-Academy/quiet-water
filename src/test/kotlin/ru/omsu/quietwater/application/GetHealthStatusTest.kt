@@ -5,7 +5,7 @@ import ru.omsu.quietwater.application.port.outbound.ComponentStatus
 import ru.omsu.quietwater.application.port.outbound.HealthProbe
 import ru.omsu.quietwater.application.port.outbound.OverallStatus
 import ru.omsu.quietwater.application.port.outbound.ProbeResult
-import kotlin.test.Test
+import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 
 class GetHealthStatusTest {
