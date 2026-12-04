@@ -20,7 +20,7 @@ class CandleMessageMapper {
         if (envelope.eventId.isBlank()) {
             return null
         }
-        val instrument = payload.text(FIELD_INSTRUMENT) ?: payload.text(FIELD_TICKER) ?: return null
+        val instrument = payload.ticker() ?: return null
         val runId = payload.text(FIELD_RUN_ID) ?: return null
         val sequence = payload.long(FIELD_SEQUENCE) ?: return null
         val open = payload.number(FIELD_OPEN) ?: return null
@@ -39,22 +39,29 @@ class CandleMessageMapper {
                 low = low,
                 close = close,
                 volume = volume,
-                runId = runId
+                runId = runId,
+                candleTime = payload.text(FIELD_CANDLE_TIME),
+                tradingDate = payload.text(FIELD_TRADING_DATE),
+                sessionPhase = payload.text(FIELD_SESSION_PHASE),
+                timeframe = payload.text(FIELD_TIMEFRAME)
             )
         )
     }
 
+    private fun JsonObject.ticker(): String? {
+        return CandlePayloadFields.ticker(this)
+    }
+
     private fun JsonObject.text(name: String): String? {
-        val primitive = this[name] as? JsonPrimitive ?: return null
-        return primitive.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+        return CandlePayloadFields.text(this, name)
     }
 
     private fun JsonObject.number(name: String): Double? {
-        return (this[name] as? JsonPrimitive)?.doubleOrNull
+        return CandlePayloadFields.number(this, name)
     }
 
     private fun JsonObject.long(name: String): Long? {
-        return (this[name] as? JsonPrimitive)?.longOrNull
+        return CandlePayloadFields.long(this, name)
     }
 
     companion object {
@@ -67,5 +74,40 @@ class CandleMessageMapper {
         const val FIELD_LOW: String = "low"
         const val FIELD_CLOSE: String = "close"
         const val FIELD_VOLUME: String = "volume"
+        const val FIELD_CANDLE_TIME: String = "candleTime"
+        const val FIELD_TRADING_DATE: String = "tradingDate"
+        const val FIELD_SESSION_PHASE: String = "sessionPhase"
+        const val FIELD_TIMEFRAME: String = "timeframe"
+    }
+}
+
+internal object CandlePayloadFields {
+    fun ticker(payload: JsonObject): String? {
+        val instrument = payload[CandleMessageMapper.FIELD_INSTRUMENT]
+        val fromObject = (instrument as? JsonObject)
+            ?.get("ticker")
+            ?.let { (it as? JsonPrimitive)?.contentOrNull }
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        if (fromObject != null) {
+            return fromObject
+        }
+        return text(payload, CandleMessageMapper.FIELD_INSTRUMENT) ?: text(payload, CandleMessageMapper.FIELD_TICKER)
+    }
+
+    fun text(payload: JsonObject, name: String): String? {
+        val primitive = payload[name] as? JsonPrimitive ?: return null
+        if (!primitive.isString) {
+            return null
+        }
+        return primitive.content.trim().takeIf { it.isNotEmpty() }
+    }
+
+    fun number(payload: JsonObject, name: String): Double? {
+        return (payload[name] as? JsonPrimitive)?.doubleOrNull
+    }
+
+    fun long(payload: JsonObject, name: String): Long? {
+        return (payload[name] as? JsonPrimitive)?.longOrNull
     }
 }

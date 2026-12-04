@@ -12,7 +12,7 @@ class PlatformEventCodec(
     private val json: Json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
-        explicitNulls = false
+        explicitNulls = true
     }
 ) {
 

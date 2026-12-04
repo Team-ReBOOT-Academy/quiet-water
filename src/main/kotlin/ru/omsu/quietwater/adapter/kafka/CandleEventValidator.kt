@@ -1,11 +1,7 @@
 package ru.omsu.quietwater.adapter.kafka
 
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.longOrNull
 import ru.omsu.quietwater.adapter.config.EnvConfig
 import ru.omsu.quietwater.adapter.kafka.dto.EventEnvelopeDto
 
@@ -36,35 +32,22 @@ class CandleEventValidator(
             missing.add(FIELD_PAYLOAD)
             return missing
         }
-        val instrument = payload.text(FIELD_INSTRUMENT) ?: payload.text(FIELD_TICKER)
+        val instrument = CandlePayloadFields.ticker(payload)
         if (instrument == null) {
             missing.add(FIELD_INSTRUMENT)
         }
-        if (payload.text(FIELD_RUN_ID) == null) {
+        if (CandlePayloadFields.text(payload, FIELD_RUN_ID) == null) {
             missing.add(FIELD_RUN_ID)
         }
-        if (payload.long(FIELD_SEQUENCE) == null) {
+        if (CandlePayloadFields.long(payload, FIELD_SEQUENCE) == null) {
             missing.add(FIELD_SEQUENCE)
         }
         for (price in PRICE_FIELDS) {
-            if (payload.number(price) == null) {
+            if (CandlePayloadFields.number(payload, price) == null) {
                 missing.add(price)
             }
         }
         return missing
-    }
-
-    private fun JsonObject.text(name: String): String? {
-        val primitive = this[name] as? JsonPrimitive ?: return null
-        return primitive.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
-    }
-
-    private fun JsonObject.number(name: String): Double? {
-        return (this[name] as? JsonPrimitive)?.doubleOrNull
-    }
-
-    private fun JsonObject.long(name: String): Long? {
-        return (this[name] as? JsonPrimitive)?.longOrNull
     }
 
     companion object {

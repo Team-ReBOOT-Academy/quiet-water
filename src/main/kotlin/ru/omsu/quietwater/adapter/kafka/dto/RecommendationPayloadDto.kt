@@ -1,6 +1,7 @@
 package ru.omsu.quietwater.adapter.kafka.dto
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 @Serializable
 data class RecommendationPayloadDto(
@@ -8,11 +9,9 @@ data class RecommendationPayloadDto(
     val sourceEventId: String,
     val runId: String,
     val secretKey: String,
-    val studentId: String,
     val strategyId: String,
     val accountId: String,
     val groupId: String,
-    val sessionId: String,
     val instrument: String,
     val sequenceNumber: Long,
     val signal: String,
@@ -20,5 +19,6 @@ data class RecommendationPayloadDto(
     val suggestedQuantity: Int,
     val dataQuality: String,
     val reason: String,
-    val processingTimeMs: Long
+    val processingTimeMs: Long,
+    val metadata: JsonObject = JsonObject(emptyMap())
 )
