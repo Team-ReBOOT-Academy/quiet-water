@@ -39,22 +39,7 @@ class IncomingEventHandler(
             return
         }
         when (envelope.eventType) {
-            config.events.registrationAccepted -> {
-                val payload = rawPayload(envelope)
-                if (addressedToUs(envelope, payload)) {
-                    onAccepted(envelope.eventId, payload)
-                } else {
-                    ignoreForeignRegistration(envelope)
-                }
-            }
-            config.events.registrationRejected -> {
-                val payload = rawPayload(envelope)
-                if (addressedToUs(envelope, payload)) {
-                    onRejected(envelope.eventId, payload)
-                } else {
-                    ignoreForeignRegistration(envelope)
-                }
-            }
+            config.events.registrationResult -> onRegistrationResult(envelope)
             config.events.candleClosed -> onCandle(envelope)
             config.events.registrationRequest -> Unit
             else -> log.info(
@@ -73,23 +58,31 @@ class IncomingEventHandler(
         }
     }
 
-    private fun onAccepted(eventId: String, payload: RegistrationResultPayload) {
-        if (payload.accepted == false) {
-            onRejected(eventId, payload)
+    private fun onRegistrationResult(envelope: ru.omsu.quietwater.adapter.kafka.dto.EventEnvelopeDto) {
+        val payload = rawPayload(envelope)
+        if (!addressedToUs(envelope, payload)) {
+            ignoreForeignRegistration(envelope)
             return
         }
-        val accountId = payload.accountId?.trim().orEmpty()
+        val status = payload.status?.trim().orEmpty()
+        when {
+            status.equals(STATUS_REGISTERED, ignoreCase = true) -> onRegistered(envelope.eventId, payload)
+            status.equals(STATUS_REJECTED, ignoreCase = true) -> onRejected(envelope.eventId, payload)
+            else -> throw UnreadableEvent("registration result without status")
+        }
+    }
+
+    private fun onRegistered(eventId: String, payload: RegistrationResultPayload) {
+        val accountId = payload.accountId?.trim().orEmpty().ifEmpty { config.accountId }
         val groupId = payload.groupId?.trim().orEmpty().ifEmpty { config.studyGroup }
-        val sessionId = payload.sessionId?.trim().orEmpty()
         val secretKey = config.registrationSecretKey
         val missing = buildList {
             if (accountId.isEmpty()) add("accountId")
             if (groupId.isEmpty()) add("groupId")
-            if (sessionId.isEmpty()) add("sessionId")
             if (secretKey.isEmpty()) add("secretKey")
         }
         if (missing.isNotEmpty()) {
-            val reason = "registration accepted without ${missing.joinToString(", ")}"
+            val reason = "registration result without ${missing.joinToString(", ")}"
             val withheld = pendingCandles.size
             pendingCandles.clear()
             session.reject(reason)
@@ -106,13 +99,12 @@ class IncomingEventHandler(
             RegistrationCredentials(
                 accountId = accountId,
                 groupId = groupId,
-                sessionId = sessionId,
                 secretKey = secretKey
             )
         )
         log.info(
             "registration.accepted",
-            identityFields(eventId) + mapOf("accountId" to accountId, "groupId" to groupId, "sessionId" to sessionId)
+            identityFields(eventId) + mapOf("accountId" to accountId, "groupId" to groupId, "status" to STATUS_REGISTERED)
         )
         flushPendingCandles()
     }
@@ -171,8 +163,12 @@ class IncomingEventHandler(
             return true
         }
         val key = payload.secretKey?.trim().orEmpty()
-        if (key.isNotEmpty()) {
-            return key == config.registrationSecretKey
+        if (key.isNotEmpty() && key == config.registrationSecretKey) {
+            return true
+        }
+        val accountId = payload.accountId?.trim().orEmpty()
+        if (accountId.isNotEmpty() && accountId == config.accountId) {
+            return true
         }
         val name = payload.accountName?.trim().orEmpty()
         return name.isNotEmpty() && name == config.displayName
@@ -185,9 +181,14 @@ class IncomingEventHandler(
         )
     }
 
+    private companion object {
+        const val STATUS_REGISTERED: String = "REGISTERED"
+        const val STATUS_REJECTED: String = "REJECTED"
+    }
+
     private fun identityFields(eventId: String): Map<String, String> {
         return mapOf(
-            "studentId" to config.studentId,
+            "accountId" to config.accountId,
             "strategyId" to config.strategyId,
             "service" to config.serviceName,
             "sourceEventId" to eventId

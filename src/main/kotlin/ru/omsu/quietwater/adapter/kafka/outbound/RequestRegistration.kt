@@ -31,26 +31,29 @@ class RequestRegistration(
             producer = config.serviceName,
             schemaVersion = config.events.schemaVersion,
             payload = RegistrationRequestPayload(
+                secretKey = config.registrationSecretKey,
+                accountId = config.accountId,
                 accountName = config.displayName,
                 groupId = config.studyGroup,
-                secretKey = config.registrationSecretKey,
-                studentId = config.studentId,
                 strategyId = config.strategyId,
-                serviceName = config.serviceName
+                strategyName = config.strategyName,
+                serviceName = config.serviceName,
+                description = config.serviceDescription
             ),
             serializer = RegistrationRequestPayload.serializer(),
             eventId = eventId,
             occurredAt = clock().toString(),
             correlationId = eventId
         )
-        sender.send(config.registrationTopic, config.studentId, codec.encode(envelope))
+        sender.send(config.registrationTopic, config.serviceName, codec.encode(envelope))
         log.info(
             "registration.request",
             mapOf(
+                "accountId" to config.accountId,
                 "accountName" to config.displayName,
                 "groupId" to config.studyGroup,
-                "studentId" to config.studentId,
                 "strategyId" to config.strategyId,
+                "strategyName" to config.strategyName,
                 "service" to config.serviceName,
                 "topic" to config.registrationTopic,
                 "eventId" to eventId

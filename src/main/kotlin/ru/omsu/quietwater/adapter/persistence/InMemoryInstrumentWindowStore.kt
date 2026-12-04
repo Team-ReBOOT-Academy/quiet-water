@@ -11,18 +11,36 @@ class InMemoryInstrumentWindowStore(
     private val windows = mutableMapOf<String, ArrayDeque<Candle>>()
 
     override fun append(candle: Candle) {
-        val deque = windows.getOrPut(candle.instrument.key) { ArrayDeque() }
+        val deque = windows.getOrPut(key(candle.runId, candle.instrument)) { ArrayDeque() }
         val last = deque.lastOrNull()
-        if (last != null && last.runId == candle.runId && last.sequenceNumber == candle.sequenceNumber) {
+        if (last != null && last.sequenceNumber == candle.sequenceNumber && last.tradingDate == candle.tradingDate) {
             return
         }
         deque.addLast(candle)
+        val newestDate = deque.last().tradingDate
         while (deque.size > maxCandlesPerInstrument) {
+            val oldest = deque.first()
+            if (!newestDate.isNullOrBlank() && oldest.tradingDate == newestDate) {
+                break
+            }
             deque.removeFirst()
         }
     }
 
-    override fun window(instrument: Instrument): List<Candle> {
-        return windows[instrument.key]?.toList().orEmpty()
+    override fun replace(runId: String, instrument: Instrument, candles: List<Candle>) {
+        val mapKey = key(runId, instrument)
+        if (candles.isEmpty()) {
+            windows.remove(mapKey)
+            return
+        }
+        windows[mapKey] = ArrayDeque(candles)
+    }
+
+    override fun window(runId: String, instrument: Instrument): List<Candle> {
+        return windows[key(runId, instrument)]?.toList().orEmpty()
+    }
+
+    private fun key(runId: String, instrument: Instrument): String {
+        return "$runId|${instrument.key}"
     }
 }

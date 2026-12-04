@@ -8,6 +8,8 @@ import ru.omsu.quietwater.application.port.outbound.OutboundSender
 import ru.omsu.quietwater.application.port.outbound.RecommendationPublisher
 import ru.omsu.quietwater.application.registration.RegistrationPhase
 import ru.omsu.quietwater.application.registration.RegistrationSession
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import ru.omsu.quietwater.domain.recommendation.Recommendation
 import java.time.Instant
 import java.util.UUID
@@ -22,7 +24,7 @@ class KafkaRecommendationPublisher(
     private val clock: () -> Instant = Instant::now
 ) : RecommendationPublisher {
 
-    override fun publish(recommendation: Recommendation) {
+    override fun publish(recommendation: Recommendation): Boolean {
         val credentials = session.credentials()
         if (!session.canPublish() || credentials == null) {
             log.warn(
@@ -36,9 +38,9 @@ class KafkaRecommendationPublisher(
                     "sourceEventId" to recommendation.sourceEventId
                 )
             )
-            return
+            return false
         }
-        val eventId = ids()
+        val eventId = recommendation.eventId.ifEmpty { ids() }
         val envelope = codec.envelope(
             eventType = config.events.recommendationCreated,
             producer = config.serviceName,
@@ -48,11 +50,9 @@ class KafkaRecommendationPublisher(
                 sourceEventId = recommendation.sourceEventId,
                 runId = recommendation.runId,
                 secretKey = credentials.secretKey,
-                studentId = config.studentId,
                 strategyId = config.strategyId,
                 accountId = credentials.accountId,
                 groupId = credentials.groupId,
-                sessionId = credentials.sessionId,
                 instrument = recommendation.instrument.key,
                 sequenceNumber = recommendation.sequenceNumber,
                 signal = recommendation.signal.name,
@@ -60,7 +60,8 @@ class KafkaRecommendationPublisher(
                 suggestedQuantity = recommendation.suggestedQuantity,
                 dataQuality = recommendation.dataQuality,
                 reason = recommendation.reason,
-                processingTimeMs = recommendation.processingTimeMs
+                processingTimeMs = recommendation.processingTimeMs,
+                metadata = metadataObject(recommendation.metadata)
             ),
             serializer = RecommendationPayloadDto.serializer(),
             eventId = eventId,
@@ -80,6 +81,15 @@ class KafkaRecommendationPublisher(
                 "signal" to recommendation.signal.name
             )
         )
+        return true
+    }
+
+    private fun metadataObject(metadata: Map<String, String>): JsonObject {
+        return JsonObject(
+            metadata.mapValues { (key, value) ->
+                if (key == FIELD_TARGET_POSITION) JsonPrimitive(value.toInt()) else JsonPrimitive(value)
+            }
+        )
     }
 
     private fun withholdReason(): String {
@@ -88,5 +98,9 @@ class KafkaRecommendationPublisher(
             RegistrationPhase.PENDING -> config.registrationPendingReason
             RegistrationPhase.ACCEPTED -> config.registrationPendingReason
         }
+    }
+
+    private companion object {
+        const val FIELD_TARGET_POSITION: String = "targetPosition"
     }
 }

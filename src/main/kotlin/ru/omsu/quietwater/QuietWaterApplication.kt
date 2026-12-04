@@ -21,6 +21,7 @@ import ru.omsu.quietwater.adapter.kafka.inbound.KafkaCandleListener
 import ru.omsu.quietwater.adapter.kafka.outbound.KafkaRecommendationPublisher
 import ru.omsu.quietwater.adapter.kafka.outbound.RequestRegistration
 import ru.omsu.quietwater.adapter.logging.StructuredLog
+import ru.omsu.quietwater.adapter.persistence.DatabaseRuntime
 import ru.omsu.quietwater.adapter.persistence.InMemoryInstrumentWindowStore
 import ru.omsu.quietwater.api.health.HealthRoutes
 import ru.omsu.quietwater.application.candle.ProcessClosedCandle
@@ -50,16 +51,16 @@ class QuietWaterApplication(
         codec = codec,
         log = events
     )
+    private val database = DatabaseRuntime(config)
+    private val strategy = config.intradayStrategy()
     private val store = InMemoryInstrumentWindowStore(
-        maxCandlesPerInstrument = config.walkForwardParameters.learnSize +
-            config.walkForwardParameters.examSize +
-            config.walkForwardParameters.horizon +
-            config.walkForwardParameters.scoreWindow
+        maxCandlesPerInstrument = strategy.historyLimit
     )
     private val processClosedCandle = ProcessClosedCandle(
         store = store,
-        baseline = config.baselineHold,
-        publisher = publisher
+        strategy = strategy,
+        publisher = publisher,
+        runState = database.store
     )
     private val candleListener: CandleListener = KafkaCandleListener(
         config = config,
@@ -87,7 +88,7 @@ class QuietWaterApplication(
     private val getHealthStatus = GetHealthStatus(
         serviceName = config.serviceName,
         serviceVersion = config.serviceVersion,
-        probes = listOf(KafkaHealthProbe(link))
+        probes = listOf(KafkaHealthProbe(link), database)
     )
     private val healthRoutes = HealthRoutes(getHealthStatus)
 
@@ -110,11 +111,23 @@ class QuietWaterApplication(
             host = config.httpHost,
             module = module()
         )
+        if (database.migrate()) {
+            database.store?.let { state ->
+                processClosedCandle.restore(store, strategy, state)
+                logger.info(
+                    "state.restored candles={} positions={}",
+                    state.candles().size,
+                    state.positions().size
+                )
+            }
+            processClosedCandle.publishPending()
+        }
         candleListener.start()
         Runtime.getRuntime().addShutdownHook(
             Thread {
                 logger.info("Получен сигнал завершения")
                 candleListener.stop()
+                database.close()
                 engine.stop(config.shutdownGraceMillis, config.shutdownTimeoutMillis)
             }
         )

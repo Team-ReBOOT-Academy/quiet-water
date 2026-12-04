@@ -9,7 +9,6 @@ enum class RegistrationPhase {
 data class RegistrationCredentials(
     val accountId: String,
     val groupId: String,
-    val sessionId: String,
     val secretKey: String
 )
 

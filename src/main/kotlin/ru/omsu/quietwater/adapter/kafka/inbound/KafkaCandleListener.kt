@@ -16,6 +16,7 @@ import ru.omsu.quietwater.adapter.kafka.KafkaProducerHandle
 import ru.omsu.quietwater.adapter.kafka.outbound.RequestRegistration
 import ru.omsu.quietwater.adapter.logging.StructuredLog
 import ru.omsu.quietwater.application.port.inbound.CandleListener
+import ru.omsu.quietwater.application.port.outbound.StateNotSaved
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -81,7 +82,14 @@ class KafkaCandleListener(
                     reportUnavailable(error)
                 }
             } catch (error: Exception) {
-                reportUnavailable(error)
+                if (error is StateNotSaved) {
+                    log.warn(
+                        "state.not.saved",
+                        mapOf("reason" to (error.cause?.javaClass?.simpleName ?: error.javaClass.simpleName))
+                    )
+                } else {
+                    reportUnavailable(error)
+                }
                 if (error is InterruptedException) {
                     Thread.currentThread().interrupt()
                     running.set(false)
@@ -113,7 +121,7 @@ class KafkaCandleListener(
             val records = currentConsumer.poll(Duration.ofMillis(config.kafkaPollMillis))
             link.markUp(config.kafkaUpDetails)
             for (record in records) {
-                if (record.topic() == config.registrationTopic) {
+                if (record.topic() == config.registrationResultTopic) {
                     continue
                 }
                 deliver(currentConsumer, record)
@@ -122,7 +130,7 @@ class KafkaCandleListener(
     }
 
     private fun seekRegistrationToTail(currentConsumer: KafkaConsumer<String, String>) {
-        val partitions = currentConsumer.assignment().filter { it.topic() == config.registrationTopic }
+        val partitions = currentConsumer.assignment().filter { it.topic() == config.registrationResultTopic }
         if (partitions.isNotEmpty()) {
             currentConsumer.seekToEnd(partitions)
         }
@@ -146,7 +154,7 @@ class KafkaCandleListener(
             handler.handle(record.value())
             commit(currentConsumer, record.topic(), record.partition(), record.offset())
         } catch (error: Exception) {
-            if (isRetryable(error) || !running.get()) {
+            if (recordDelivery(error, running.get()) == RecordDelivery.RETRY) {
                 throw error
             }
             log.warn(
@@ -170,10 +178,6 @@ class KafkaCandleListener(
         currentConsumer.commitSync(
             mapOf(TopicPartition(topic, partition) to OffsetAndMetadata(offset + 1))
         )
-    }
-
-    private fun isRetryable(error: Throwable): Boolean {
-        return error is BrokerTemporarilyUnavailable || error is KafkaException
     }
 
     private fun closeQuietly(closeable: AutoCloseable?) {
@@ -202,4 +206,25 @@ class KafkaCandleListener(
     companion object {
         const val THREAD_NAME: String = "quiet-water-kafka"
     }
+}
+
+internal enum class RecordDelivery {
+    COMMIT,
+    RETRY,
+    SKIP
+}
+
+internal fun recordDelivery(error: Throwable?, stillRunning: Boolean): RecordDelivery {
+    if (error == null) {
+        return RecordDelivery.COMMIT
+    }
+    if (
+        !stillRunning ||
+        error is BrokerTemporarilyUnavailable ||
+        error is KafkaException ||
+        error is StateNotSaved
+    ) {
+        return RecordDelivery.RETRY
+    }
+    return RecordDelivery.SKIP
 }
