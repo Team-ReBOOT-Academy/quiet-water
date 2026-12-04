@@ -1,0 +1,9 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: quiet_water
+      POSTGRES_PASSWORD: quiet_water
+      POSTGRES_DB: quiet_water
+    ports:
+      - "5432:5432"
