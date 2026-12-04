@@ -1,8 +1,8 @@
 package ru.omsu.quietwater.domain.walkforward
 
 import ru.omsu.quietwater.domain.candle.Candle
+import ru.omsu.quietwater.domain.expert.RsiExpert
 import ru.omsu.quietwater.domain.score.SuccessRate
-import ru.omsu.quietwater.domain.setup.RsiReversalSetup
 import ru.omsu.quietwater.domain.signal.Signal
 
 data class WalkForwardParameters(
@@ -33,13 +33,13 @@ data class WalkForwardDecision(
 )
 
 class WalkForwardPolicy(
-    private val parameters: WalkForwardParameters,
-    private val setup: RsiReversalSetup = RsiReversalSetup(
+    private val parameters: WalkForwardParameters
+) {
+    private val rsi = RsiExpert(
         period = parameters.rsiPeriod,
         oversold = parameters.rsiOversold,
         overbought = parameters.rsiOverbought
     )
-) {
 
     private val examPassedByInstrument = mutableMapOf<String, Boolean>()
     private val haltRemainingByInstrument = mutableMapOf<String, Int>()
@@ -78,7 +78,7 @@ class WalkForwardPolicy(
             else -> Phase.HALT
         }
 
-        val setupSide = setup.detect(window)
+        val setupSide = rsi.read(window).signal
         val rateForSetup = if (setupSide == Signal.HOLD) {
             SuccessRate(0.0)
         } else {
@@ -130,7 +130,7 @@ class WalkForwardPolicy(
         val result = mutableListOf<SetupOutcome>()
         for (index in window.indices) {
             val prefix = window.subList(0, index + 1)
-            val side = setup.detect(prefix)
+            val side = rsi.read(prefix).signal
             if (side == Signal.HOLD) {
                 continue
             }

@@ -14,5 +14,7 @@ data class Recommendation(
     val suggestedQuantity: Int,
     val dataQuality: String,
     val reason: String,
-    val processingTimeMs: Long
+    val processingTimeMs: Long,
+    val metadata: Map<String, String> = emptyMap(),
+    val eventId: String = java.util.UUID.randomUUID().toString()
 )
