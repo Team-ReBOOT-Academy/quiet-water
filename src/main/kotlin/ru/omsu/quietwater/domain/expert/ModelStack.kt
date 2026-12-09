@@ -6,7 +6,7 @@ import java.util.Locale
 
 /**
  * Эксперты сложены в три лагеря. Сторона лагеря есть, только если за неё хотя бы два правила.
- * Сделка открывается, только если на одной стороне хотя бы два допущенных лагеря.
+ * Сделка открывается, только если на одной стороне набралось minCamps допущенных лагерей. В бою их два.
  * Журнал лагеря хранится по инструменту и не сбрасывается на новой tradingDate.
  * В журнал пишется закрытие свечи выхода, как на платформе, минус круговая комиссия.
  * Допуск требует minResolved выходов и положительное среднее после удаления самой большой прибыли.
@@ -17,7 +17,8 @@ class ModelStack(
     private val scoreWindow: Int,
     private val minResolved: Int,
     private val threshold: Double,
-    private val roundTripCost: Double
+    private val roundTripCost: Double,
+    private val minCamps: Int = MIN_CAMPS
 ) {
     private val journal = mutableMapOf<String, MutableMap<String, ArrayDeque<Double>>>()
     private val seenExits = mutableMapOf<String, MutableSet<String>>()
@@ -25,6 +26,7 @@ class ModelStack(
     init {
         require(roundTripCost >= 0.0) { "Круговая комиссия не может быть отрицательной" }
         require(scoreWindow > 1) { "Окно журнала должно вмещать больше одной сделки" }
+        require(minCamps >= 1) { "Для входа нужен хотя бы один лагерь" }
     }
 
     fun observe(candles: List<Candle>) {
@@ -65,8 +67,8 @@ class ModelStack(
         }
         val voting = buyVotes + sellVotes
         val signal = when {
-            buyVotes >= MIN_CAMPS && buyVotes > sellVotes && buyVotes.toDouble() / voting >= threshold -> Signal.BUY
-            sellVotes >= MIN_CAMPS && sellVotes > buyVotes && sellVotes.toDouble() / voting >= threshold -> Signal.SELL
+            buyVotes >= minCamps && buyVotes > sellVotes && buyVotes.toDouble() / voting >= threshold -> Signal.BUY
+            sellVotes >= minCamps && sellVotes > buyVotes && sellVotes.toDouble() / voting >= threshold -> Signal.SELL
             else -> Signal.HOLD
         }
         val confidence = when (signal) {
@@ -301,7 +303,7 @@ class ModelStack(
         const val CAMP_CONTINUATION: String = "continuation"
         const val CAMP_BREAKOUT: String = "breakout"
         private const val MIN_RULES: Int = 2
-        private const val MIN_CAMPS: Int = 2
+        const val MIN_CAMPS: Int = 2
         private const val SESSION_FLATTEN: String = "FLATTEN"
         private const val SESSION_OUTSIDE: String = "OUTSIDE_MAIN_SESSION"
     }

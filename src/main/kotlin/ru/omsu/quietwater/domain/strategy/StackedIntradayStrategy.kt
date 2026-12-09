@@ -27,7 +27,8 @@ class StackedIntradayStrategy(
     private val parameters: WalkForwardParameters,
     private val stackParameters: StackParameters,
     private val openQuantity: Int = 1,
-    experts: List<TradingExpert>? = null
+    experts: List<TradingExpert>? = null,
+    minCamps: Int = ModelStack.MIN_CAMPS
 ) {
     private val rsiExpert = RsiExpert(
         period = parameters.rsiPeriod,
@@ -36,23 +37,25 @@ class StackedIntradayStrategy(
     )
     private val positions = mutableMapOf<String, OpenPosition>()
     private val remembered = mutableMapOf<String, Remembered>()
+    private val algorithms: List<TradingExpert> = experts ?: listOf(
+        rsiExpert,
+        TrendExpert(stackParameters),
+        VwapExpert(stackParameters),
+        BollingerSqueezeExpert(stackParameters),
+        ThreeSoldiersExpert(stackParameters),
+        CandlestickExpert(stackParameters),
+        LiquidityExpert(stackParameters),
+        RangeBreakExpert(stackParameters),
+        HigherTimeframeExpert(stackParameters)
+    )
     private val modelStack = ModelStack(
-        experts = experts ?: listOf(
-            rsiExpert,
-            TrendExpert(stackParameters),
-            VwapExpert(stackParameters),
-            BollingerSqueezeExpert(stackParameters),
-            ThreeSoldiersExpert(stackParameters),
-            CandlestickExpert(stackParameters),
-            LiquidityExpert(stackParameters),
-            RangeBreakExpert(stackParameters),
-            HigherTimeframeExpert(stackParameters)
-        ),
+        experts = algorithms,
         horizon = parameters.horizon,
         scoreWindow = parameters.scoreWindow,
         minResolved = stackParameters.minResolved,
         threshold = parameters.passThreshold,
-        roundTripCost = stackParameters.roundTripCost
+        roundTripCost = stackParameters.roundTripCost,
+        minCamps = minCamps
     )
 
     init {
@@ -60,6 +63,8 @@ class StackedIntradayStrategy(
         require(parameters.examSize > parameters.horizon) { "Экзамен K должен быть длиннее горизонта M" }
         require(openQuantity > 0) { "Размер открытия должен быть положительным" }
     }
+
+    var blockEntry: (Signal) -> Boolean = { false }
 
     val windowSize: Int = parameters.learnSize
     val minimumCandles: Int = rsiExpert.minimumCandles
@@ -148,6 +153,17 @@ class StackedIntradayStrategy(
                 candle = current,
                 lots = 0,
                 phase = if (vote.warmup) PHASE_LEARN else PHASE_HALT,
+                votes = vote.votes
+            )
+        }
+        if (blockEntry(vote.signal)) {
+            return hold(
+                reason = "новый вход отфильтрован",
+                dataQuality = DATA_OK,
+                warmup = false,
+                candle = current,
+                lots = 0,
+                phase = PHASE_HALT,
                 votes = vote.votes
             )
         }
