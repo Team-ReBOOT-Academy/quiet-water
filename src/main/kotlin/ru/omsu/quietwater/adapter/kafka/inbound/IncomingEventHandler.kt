@@ -171,7 +171,13 @@ class IncomingEventHandler(
             return true
         }
         val name = payload.accountName?.trim().orEmpty()
-        return name.isNotEmpty() && name == config.displayName
+        if (name.isNotEmpty() && name == config.displayName) {
+            return true
+        }
+        val strategyId = payload.strategyId?.trim().orEmpty()
+        val serviceName = payload.serviceName?.trim().orEmpty()
+        return strategyId.isNotEmpty() && strategyId == config.strategyId &&
+            serviceName.isNotEmpty() && serviceName == config.serviceName
     }
 
     private fun ignoreForeignRegistration(envelope: ru.omsu.quietwater.adapter.kafka.dto.EventEnvelopeDto) {

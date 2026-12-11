@@ -131,13 +131,24 @@ class KafkaCandleListener(
 
     private fun seekRegistrationToTail(currentConsumer: KafkaConsumer<String, String>) {
         val partitions = currentConsumer.assignment().filter { it.topic() == config.registrationResultTopic }
-        if (partitions.isNotEmpty()) {
-            currentConsumer.seekToEnd(partitions)
+        if (partitions.isEmpty()) {
+            return
+        }
+        // seekToEnd сдвигается только на следующем poll и перескакивает ответ, который платформа пишет сразу после запроса.
+        val ends = currentConsumer.endOffsets(partitions)
+        for (partition in partitions) {
+            currentConsumer.seek(partition, ends.getValue(partition))
         }
     }
 
     private fun pollUntilStopped(currentConsumer: KafkaConsumer<String, String>) {
+        var nextRegistrationAttempt = System.currentTimeMillis() + REGISTRATION_RETRY_MILLIS
         while (running.get()) {
+            val now = System.currentTimeMillis()
+            if (now >= nextRegistrationAttempt) {
+                requestRegistration.sendIfNeeded()
+                nextRegistrationAttempt = now + REGISTRATION_RETRY_MILLIS
+            }
             val records = currentConsumer.poll(Duration.ofMillis(config.kafkaPollMillis))
             link.markUp(config.kafkaUpDetails)
             for (record in records) {
@@ -205,6 +216,7 @@ class KafkaCandleListener(
 
     companion object {
         const val THREAD_NAME: String = "quiet-water-kafka"
+        private const val REGISTRATION_RETRY_MILLIS: Long = 10_000
     }
 }
 
