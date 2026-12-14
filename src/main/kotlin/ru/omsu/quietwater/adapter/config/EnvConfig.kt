@@ -123,13 +123,21 @@ class EnvConfig(
         return kafkaOutboundTopic ?: config.getString("quiet-water.kafka.recommendation-topic")
     }
 
-    fun intradayStrategy(minCamps: Int = 2): StackedIntradayStrategy {
+    fun intradayStrategy(
+        minCamps: Int = 2,
+        minResolved: Int? = null,
+        trendFilter: Boolean = false
+    ): StackedIntradayStrategy {
         val parameters = walkForwardParameters
+        val stack = stackParameters().let { params ->
+            if (minResolved == null) params else params.copy(minResolved = minResolved)
+        }
         return StackedIntradayStrategy(
             parameters = parameters,
-            stackParameters = stackParameters(),
+            stackParameters = stack,
             openQuantity = config.getInt("quiet-water.strategy.open-quantity"),
-            minCamps = minCamps
+            minCamps = minCamps,
+            trendFilter = trendFilter
         )
     }
 

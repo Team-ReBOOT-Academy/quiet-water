@@ -4,6 +4,7 @@ import ru.omsu.quietwater.domain.candle.Candle
 import ru.omsu.quietwater.domain.expert.BollingerSqueezeExpert
 import ru.omsu.quietwater.domain.expert.CandlestickExpert
 import ru.omsu.quietwater.domain.expert.HigherTimeframeExpert
+import ru.omsu.quietwater.domain.expert.IndicatorMath
 import ru.omsu.quietwater.domain.expert.LiquidityExpert
 import ru.omsu.quietwater.domain.expert.ModelStack
 import ru.omsu.quietwater.domain.expert.RangeBreakExpert
@@ -18,7 +19,7 @@ import ru.omsu.quietwater.domain.walkforward.WalkForwardParameters
 
 /**
  * Публикуемый сигнал собирает три лагеря: возврат, продолжение и пробой.
- * Сторона лагеря появляется от двух согласных правил, сделка — от двух допущенных лагерей.
+ * Сторона лагеря появляется от двух согласных правил, сделка — от minCamps допущенных лагерей.
  * Журнал выходов хранится по инструменту. В него пишется закрытие свечи выхода минус комиссия.
  * Позиция одна. Закрытие — через M свечей, по стопу или тейку, либо в FLATTEN и OUTSIDE_MAIN_SESSION.
  * Ни текущий сигнал, ни оценка не читают свечу, которой ещё нет в ряду.
@@ -28,7 +29,8 @@ class StackedIntradayStrategy(
     private val stackParameters: StackParameters,
     private val openQuantity: Int = 1,
     experts: List<TradingExpert>? = null,
-    minCamps: Int = ModelStack.MIN_CAMPS
+    minCamps: Int = ModelStack.MIN_CAMPS,
+    private val trendFilter: Boolean = false
 ) {
     private val rsiExpert = RsiExpert(
         period = parameters.rsiPeriod,
@@ -65,6 +67,9 @@ class StackedIntradayStrategy(
     }
 
     var blockEntry: (Signal) -> Boolean = { false }
+    var offeredStop: Double? = null
+    var offeredTarget: Double? = null
+    var offeredVotes: Map<String, String> = emptyMap()
 
     val windowSize: Int = parameters.learnSize
     val minimumCandles: Int = rsiExpert.minimumCandles
@@ -156,6 +161,20 @@ class StackedIntradayStrategy(
                 votes = vote.votes
             )
         }
+        offeredStop = vote.stop
+        offeredTarget = vote.target
+        offeredVotes = vote.votes
+        if (trendFilter && trendBlocks(history, vote.signal)) {
+            return hold(
+                reason = "закрытие не по сторону EMA(${stackParameters.emaTrendPeriod})",
+                dataQuality = DATA_OK,
+                warmup = false,
+                candle = current,
+                lots = 0,
+                phase = PHASE_HALT,
+                votes = vote.votes
+            )
+        }
         if (blockEntry(vote.signal)) {
             return hold(
                 reason = "новый вход отфильтрован",
@@ -185,6 +204,26 @@ class StackedIntradayStrategy(
                 vote.votes
             )
         )
+    }
+
+    private fun trendBlocks(history: List<Candle>, signal: Signal): Boolean {
+        val period = stackParameters.emaTrendPeriod
+        val currentDate = history.last().tradingDate
+        val current = if (currentDate.isNullOrBlank()) {
+            history
+        } else {
+            history.filter { candle -> candle.tradingDate == currentDate }
+        }
+        val previous = if (currentDate.isNullOrBlank()) {
+            emptyList()
+        } else {
+            history.filter { candle -> candle.tradingDate != currentDate }.takeLast(period)
+        }
+        val trend = IndicatorMath.ema((previous + current).map { candle -> candle.close }, period).last()
+        val close = history.last().close
+        return trend == null ||
+            (signal == Signal.BUY && close <= trend) ||
+            (signal == Signal.SELL && close >= trend)
     }
 
     private fun barrierReason(current: Candle, open: OpenPosition): String? {
@@ -301,6 +340,8 @@ class StackedIntradayStrategy(
     }
 
     fun exportJournals(): Map<String, Map<String, List<Double>>> = modelStack.exportJournals()
+
+    fun exportSideJournals(): Map<String, Map<String, Map<String, List<Double>>>> = modelStack.exportSideJournals()
 
     fun exportExits(): Map<String, Set<String>> = modelStack.exportExits()
 

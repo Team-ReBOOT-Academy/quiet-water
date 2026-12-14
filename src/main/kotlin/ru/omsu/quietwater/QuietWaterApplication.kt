@@ -52,7 +52,7 @@ class QuietWaterApplication(
         log = events
     )
     private val database = DatabaseRuntime(config)
-    private val strategy = config.intradayStrategy()
+    private val strategy = config.intradayStrategy(minCamps = 1, minResolved = 4, trendFilter = true)
     private val store = InMemoryInstrumentWindowStore(
         maxCandlesPerInstrument = strategy.historyLimit
     )
