@@ -6,7 +6,7 @@ import java.util.Locale
 
 /**
  * Эксперты сложены в три лагеря. Сторона лагеря есть, только если за неё хотя бы два правила.
- * Сделка открывается, только если на одной стороне набралось minCamps допущенных лагерей. В бою их два.
+ * Сделка открывается, только если на одной стороне набралось minCamps допущенных лагерей.
  * Журнал лагеря хранится по инструменту и не сбрасывается на новой tradingDate.
  * В журнал пишется закрытие свечи выхода, как на платформе, минус круговая комиссия.
  * Допуск требует minResolved выходов и положительное среднее после удаления самой большой прибыли.
@@ -21,6 +21,7 @@ class ModelStack(
     private val minCamps: Int = MIN_CAMPS
 ) {
     private val journal = mutableMapOf<String, MutableMap<String, ArrayDeque<Double>>>()
+    private val sideJournal = mutableMapOf<String, MutableMap<String, MutableMap<String, ArrayDeque<Double>>>>()
     private val seenExits = mutableMapOf<String, MutableSet<String>>()
 
     init {
@@ -151,9 +152,18 @@ class ModelStack(
             return
         }
         val rows = journal.getOrPut(key) { mutableMapOf() }.getOrPut(camp) { ArrayDeque() }
-        rows.addLast(result(position, exit))
+        val pnl = result(position, exit)
+        rows.addLast(pnl)
         while (rows.size > scoreWindow) {
             rows.removeFirst()
+        }
+        val side = if (position.buy) SIDE_BUY else SIDE_SELL
+        val sideRows = sideJournal.getOrPut(key) { mutableMapOf() }
+            .getOrPut(camp) { mutableMapOf() }
+            .getOrPut(side) { ArrayDeque() }
+        sideRows.addLast(pnl)
+        while (sideRows.size > scoreWindow) {
+            sideRows.removeFirst()
         }
     }
 
@@ -263,12 +273,21 @@ class ModelStack(
         }
     }
 
+    fun exportSideJournals(): Map<String, Map<String, Map<String, List<Double>>>> {
+        return sideJournal.mapValues { (_, camps) ->
+            camps.mapValues { (_, sides) ->
+                sides.mapValues { (_, rows) -> rows.toList() }
+            }
+        }
+    }
+
     fun exportExits(): Map<String, Set<String>> {
         return seenExits.mapValues { (_, ids) -> ids.toSet() }
     }
 
     fun restore(journals: Map<String, Map<String, List<Double>>>, exits: Map<String, Set<String>>) {
         journal.clear()
+        sideJournal.clear()
         journals.forEach { (instrument, camps) ->
             journal[instrument] = camps.mapValuesTo(mutableMapOf()) { (_, rows) -> ArrayDeque(rows) }
         }
@@ -302,6 +321,8 @@ class ModelStack(
         const val CAMP_REVERSION: String = "reversion"
         const val CAMP_CONTINUATION: String = "continuation"
         const val CAMP_BREAKOUT: String = "breakout"
+        const val SIDE_BUY: String = "buy"
+        const val SIDE_SELL: String = "sell"
         private const val MIN_RULES: Int = 2
         const val MIN_CAMPS: Int = 2
         private const val SESSION_FLATTEN: String = "FLATTEN"
