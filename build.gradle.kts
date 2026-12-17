@@ -2,6 +2,7 @@ plugins {
     kotlin("jvm")
     kotlin("plugin.serialization")
     id("io.ktor.plugin")
+    id("org.jetbrains.kotlinx.kover")
 }
 
 group = "ru.omsu.quietwater"
@@ -62,5 +63,13 @@ tasks.test {
     useJUnitPlatform()
     testLogging {
         showStandardStreams = true
+    }
+    val coverageReport = gradle.startParameter.taskNames.any { name ->
+        name.substringAfterLast(':').startsWith("kover")
+    }
+    if (coverageReport) {
+        filter {
+            excludeTestsMatching("ru.omsu.quietwater.domain.PaperAccountReplayTest*")
+        }
     }
 }
