@@ -12,6 +12,8 @@
 - Interactive diagram: https://gitdiagram.com/team-reboot-academy/quiet-water
 - Repository: https://github.com/Team-ReBOOT-Academy/quiet-water
 
+Sponsored by [Sentry](https://gitdiagram.com/out/sentry-2026-12?placement=markdown): Code breaks, fix it faster. [Try Sentry](https://gitdiagram.com/out/sentry-2026-12?placement=markdown)
+
 ## Overview
 
 Quiet Water is a Kotlin strategy service for the Teacher Trading Platform: it consumes closed-candle events, builds per-instrument windows, evaluates a walk-forward RSI strategy, and publishes BUY/SELL/HOLD recommendations. A separate health path reports service and Kafka status over HTTP. The README documents the strategy stages and Kafka role; source excerpts show application wiring and candle-processing calls. Some adapter internals were not excerpted, so their connections are included only where the SOURCE INDEX or README supports them.
