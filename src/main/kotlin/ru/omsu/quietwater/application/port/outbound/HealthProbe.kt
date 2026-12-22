@@ -17,5 +17,6 @@ enum class OverallStatus {
 
 data class ProbeResult(
     val status: ComponentStatus,
-    val details: String
+    val details: String,
+    val countsTowardOverall: Boolean = true
 )

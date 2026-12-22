@@ -32,7 +32,11 @@ class DatabaseRuntime(
 
     override fun inspect(): ProbeResult {
         if (!config.isDatabaseConfigured() || store == null) {
-            return ProbeResult(ComponentStatus.DOWN, config.databaseUnconfiguredDetails)
+            return ProbeResult(
+                status = ComponentStatus.DOWN,
+                details = config.databaseUnconfiguredDetails,
+                countsTowardOverall = false
+            )
         }
         return try {
             if (store.ping()) {

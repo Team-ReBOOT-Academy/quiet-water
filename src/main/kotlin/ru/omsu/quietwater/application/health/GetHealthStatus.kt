@@ -16,7 +16,8 @@ class GetHealthStatus(
 
     fun execute(): HealthSnapshot {
         val components = probes.associate { probe -> probe.componentName to probe.inspect() }
-        val overall = if (components.values.all { it.status == ComponentStatus.UP }) {
+        val required = components.values.filter { it.countsTowardOverall }
+        val overall = if (required.all { it.status == ComponentStatus.UP }) {
             OverallStatus.UP
         } else {
             OverallStatus.DEGRADED
