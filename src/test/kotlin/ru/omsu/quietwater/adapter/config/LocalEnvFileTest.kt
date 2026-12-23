@@ -35,4 +35,24 @@ class LocalEnvFileTest {
         val path = Files.createTempDirectory("quiet-water-env").resolve(".env")
         assertTrue(LocalEnvFile(path).read().isEmpty())
     }
+
+    @Test
+    fun keepsUnquotedAndPartiallyQuotedValues() {
+        val path = Files.createTempFile("quiet-water-env", ".env")
+        Files.writeString(
+            path,
+            """
+            PLAIN=student
+            LEFT="student
+            RIGHT=student"
+            SHORT="
+            """.trimIndent()
+        )
+        val values = LocalEnvFile(path).read()
+        assertEquals("student", values["PLAIN"])
+        assertEquals("\"student", values["LEFT"])
+        assertEquals("student\"", values["RIGHT"])
+        assertEquals("\"", values["SHORT"])
+        Files.deleteIfExists(path)
+    }
 }
